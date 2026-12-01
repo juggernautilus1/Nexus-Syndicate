@@ -574,7 +574,11 @@ function firstTurnVal(K){S.cur=0;S.ph='pick';S.pi=null;const ps=planTurn(1,K);re
 function planPro(){
  const me=S.cur,R={S,mv,a},s0=snapS(),ch=proChoices(),sg=me===0?1:-1;let best=null,bv=-1e9;SIM=1;
  try{for(const x of ch){restS(s0);applyPro(x.i,x.c,me);let v;
-   if(S.pro===1){S.first=S.first<0?x.i:S.first;v=sg*firstTurnVal(10);if(S.opt.pie)v=-Math.abs(v)}
+   if(S.pro===1){S.first=S.first<0?x.i:S.first;v=sg*firstTurnVal(10);if(S.opt.pie)v=-Math.abs(sg*v-PIEOFF)}
+   else if(S.opt.pie){/* pie rule: this player also sets the second position and the opponent then takes the better one, so aim for the most balanced pair */
+    S.first=x.i;S.pro=1;const s1=snapS();
+    const rep=proChoices().map(y=>{restS(s1);applyPro(y.i,y.c,1);return{y,q:Math.abs(ev(0))+Math.random()*.01}}).sort((p,q)=>p.q-q.q).slice(0,4);
+    v=-1e9;for(const r of rep){restS(s1);applyPro(r.y.i,r.y.c,1);const w=-Math.abs(firstTurnVal(8)-PIEOFF);if(w>v)v=w}}
    else{S.first=x.i;S.pro=1;const s1=snapS(),rp=1-me;
     const rep=proChoices().map(y=>{restS(s1);applyPro(y.i,y.c,rp);return{y,q:ev(rp)+Math.random()*.01}}).sort((p,q)=>q.q-p.q).slice(0,3);
     v=1e9;for(const r of rep){restS(s1);applyPro(r.y.i,r.y.c,rp);const w=sg*firstTurnVal(8);if(w<v)v=w}}
@@ -598,7 +602,7 @@ const PH_K={sw1:'t',sw2:'t',sil:'p',sil2:'d',st2:'d',seed:'seed',st1:'t',st1d:'d
 function aiStep(){
  if(RP||S.bz||S.ai!==ctl()||S.ph==='over')return;
  if(S.ph==='pie')return aiPie();
- if(S.easy&&(S.ph==='pm'||S.ph==='pd'||(S.ph==='pick'&&igBest(S.cur))))return aiStepOld();
+ if(S.easy&&(((S.ph==='pm'||S.ph==='pd')&&!S.opt.pie)||(S.ph==='pick'&&igBest(S.cur))))return aiStepOld();
  if(window.AIV&&AIV[S.cur]==='old')return aiStepOld();
  const ph=S.ph;
  if(ph==='pm'){const x=planPro();if(x){PRO=x;if(hlSet().has(x.i))return onTile(x.i)}return aiStepOld()}
@@ -802,7 +806,9 @@ function pieChoose(q){
  S.cur=0;S.itg=null;S.pro=3;
  S.log.push({p:q===0?0:1,k:'p',t:q===0?'Player 2 takes the position of Player 1 and becomes Player 1 (moves first). The former Player 1 becomes Player 2.':'Player 2 takes the other position and stays Player 2. Player 1 moves first.'});
  S.ph='pick';S.lg=[...new Set(search(2).map(q=>q.o))];render();Tx=0}
-function aiPie(){let q=0;if(!S.easy){const R={S,mv,a},s0=snapS();SIM=1;let v=0;try{restS(s0);v=firstTurnVal(12)}finally{SIM=0;SIMD=0;S=R.S;mv=R.mv;a=R.a}q=v>0?0:1}pieChoose(q)}
+/* the first-turn lookahead rates the first move about this much too high: measured over computer-vs-computer pie games, where the side that moved first won only about half of them */
+const PIEOFF=14;
+function aiPie(){const R={S,mv,a},s0=snapS();SIM=1;let v=0;try{restS(s0);v=firstTurnVal(S.easy?4:12)+(S.easy?(Math.random()-.5)*4:0)}finally{SIM=0;SIMD=0;S=R.S;mv=R.mv;a=R.a}pieChoose(v>PIEOFF?0:1)}
 function setDie0(c){const t=S.t[S.ph==='pd'?S.pi:a.si];S.dice[c]--;t.d[c]=1;if(S.ph==='pd')S.log.push({p:S.cur,k:'p',t:`Prologue: marker and ${NM[c]} die at ${nm(S.pi)}.`});else{lg(` Die: ${NM[c]}.`);(a.mk=a.mk||[]).push('d:'+a.si+':'+c)}
  if(S.ph==='pd'){const pi=S.pi,p0=S.cur;S.ph='pdd';S.bz=1;S.itg={p:p0,mk:['m:'+pi+':'+p0,'d:'+pi+':'+c]};render();{const nx=S.opt.pie?(S.pro===0?0:1):1-p0;if(S.ai>=0&&S.ai!==ctl()&&S.ai===nx){S.bz=0;S.ph='pcf';S.pq=pi;return render()}}setTimeout(function go(){if(RP)return setTimeout(go,400);if(S.ph==='pdd'){proNext(pi)}},1000);return}
  else{a.left--;S.ph='st2';auto()}
